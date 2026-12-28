@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Đồ thị Tri thức 100 Bài báo ACL (2023–2025)</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<style>
+  :root {
+    --bg: #0b0f19;
+    --panel: rgba(17, 24, 39, 0.86);
+    --border: rgba(148, 163, 184, 0.18);
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-hover: #0ea5e9;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: radial-gradient(circle at 20% 20%, #172038 0%, #0b0f19 65%);
+    color: var(--text);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  /* Header */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 18px;
+    background: rgba(11, 15, 25, 0.88);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    z-index: 20;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand-dot {
+    width: 12px; height: 12px; border-radius: 50%;
+    background: linear-gradient(135deg, #38bdf8, #818cf8);
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.8);
+  }
+  .brand h1 { font-size: 15px; font-weight: 700; letter-spacing: 0.2px; }
+  .brand span { font-size: 12px; color: var(--muted); }
+  .stats-bar {
+    display: flex; gap: 14px; font-size: 12px; color: var(--muted);
+  }
+  .stats-bar b { color: var(--text); }
+
+  /* Controls Toolbar */
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 18px;
+    background: rgba(15, 23, 42, 0.78);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    z-index: 15;
+    flex-wrap: wrap;
+  }
+  input[type="text"], select {
+    background: rgba(30, 41, 59, 0.85);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  input[type="text"]:focus, select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+  }
+  #searchInput { width: 250px; }
+  .btn {
+    background: rgba(30, 41, 59, 0.9);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 6px 11px;
+    border-radius: 8px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .btn:hover { background: rgba(51, 65, 85, 0.95); border-color: rgba(148, 163, 184, 0.4); }
+  .btn.active {
+    background: rgba(56, 189, 248, 0.2);
+    border-color: var(--accent);
+    color: #bae6fd;
+  }
+  .slider-group {
+    display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted);
+    margin-left: auto;
+  }
+  input[type="range"] { accent-color: var(--accent); width: 90px; cursor: pointer; }
+
+  /* Main workspace */
+  .workspace {
+    position: relative;
+    flex: 1;
+    overflow: hidden;
+  }
+  svg { width: 100%; height: 100%; cursor: grab; display: block; }
+  svg:active { cursor: grabbing; }
+
+  .link {
+    stroke-linecap: round;
+    transition: opacity 0.35s ease, stroke-width 0.3s ease;
+  }
+  .node circle {
+    cursor: pointer;
+    transition: opacity 0.35s ease, stroke-width 0.25s ease, r 0.25s ease;
+  }
+  .node text {
+    font-size: 10px;
+    fill: #e2e8f0;
+    pointer-events: none;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.9);
+    transition: opacity 0.35s ease;
+  }
+
+  /* Legend */
+  .legend {
+    position: absolute;
+    left: 16px;
+    bottom: 16px;
+    background: var(--panel);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-size: 11.5px;
+    z-index: 10;
+    max-width: 240px;
+  }
+  .legend-title { font-weight: 600; margin-bottom: 6px; color: #cbd5e1; }
+  .legend-item {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 4px; cursor: pointer;
+    padding: 2px 4px; border-radius: 4px; transition: background 0.15s;
+  }
+  .legend-item:hover { background: rgba(255,255,255,0.06); }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .legend-count { margin-left: auto; color: var(--muted); font-size: 11px; }
+
+  /* Search results dropdown */
+  #searchResults {
+    position: absolute;
+    top: 10px; left: 16px;
+    width: 340px;
+    max-height: 290px;
+    overflow-y: auto;
+    background: var(--panel);
+    backdrop-filter: blur(14px);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    z-index: 18;
+    display: none;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.5);
+  }
+  .res-item {
+    padding: 8px 12px;
+    border-bottom: 1px solid rgba(148,163,184,0.1);
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .res-item:hover { background: rgba(56, 189, 248, 0.14); }
+  .res-title { font-size: 12px; font-weight: 600; color: var(--text); margin-bottom: 2px; }
+  .res-meta { font-size: 11px; color: var(--muted); }
+
+  /* Detail Drawer */
+  #drawer {
+    position: absolute;
+    top: 0; right: 0;
+    width: 380px;
+    max-width: 92vw;
+    height: 100%;
+    background: rgba(15, 23, 42, 0.94);
+    backdrop-filter: blur(16px);
+    border-left: 1px solid var(--border);
+    transform: translateX(100%);
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 25;
+    display: flex;
+    flex-direction: column;
+    box-shadow: -10px 0 30px rgba(0,0,0,0.5);
+  }
+  #drawer.open { transform: translateX(0); }
+  .drawer-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  .drawer-body {
+    padding: 16px 18px;
+    overflow-y: auto;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .badge {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .paper-title { font-size: 15px; line-height: 1.45; font-weight: 700; color: #f8fafc; }
+  .section-label {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px;
+    color: var(--muted); margin-bottom: 6px; font-weight: 600;
+  }
+  .author-chips, .kw-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    background: rgba(30, 41, 59, 0.9);
+    border: 1px solid var(--border);
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .chip:hover { border-color: var(--accent); color: #bae6fd; }
+  .link-btns { display: flex; gap: 8px; }
+  .link-btn {
+    flex: 1; text-align: center; text-decoration: none;
+    padding: 8px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
+    transition: opacity 0.2s;
+  }
+  .link-btn:hover { opacity: 0.9; }
+  .btn-acl { background: #0284c7; color: #fff; }
+  .btn-pdf { background: #334155; color: #f1f5f9; border: 1px solid var(--border); }
+  .related-card {
+    background: rgba(30, 41, 59, 0.65);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    cursor: pointer;
+    transition: border-color 0.2s, transform 0.15s;
+    margin-bottom: 6px;
+  }
+  .related-card:hover { border-color: var(--accent); transform: translateX(2px); }
+  .related-title { font-size: 12px; font-weight: 600; margin-bottom: 3px; }
+  .related-reason { font-size: 11px; color: #7dd3fc; }
+
+  /* Tooltip */
+  #tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: rgba(15, 23, 42, 0.95);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    border-radius: 8px;
+    padding: 8px 11px;
+    font-size: 11.5px;
+    max-width: 280px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    opacity: 0;
+    transition: opacity 0.15s;
+    z-index: 30;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-dot"></div>
+    <div>
+      <h1>Tìm Kiếm Và Khám Phá Bài Báo Khoa Học Dựa Trên Đồ Thị - Đỗ Mạnh Hoàng - 25c02032</h1>
+      <span>Sinh Từ Metadata Ví du: verified_100_neurips_acl_2023_2025.csv</span>
+    </div>
+  </div>
+  <div class="stats-bar">
+    <span>Hiển thị: <b id="statNodes">100</b>/100 bài báo</span>
+    <span>Cạnh: <b id="statEdges">195</b></span>
+    <span>Bậc TB: <b id="statDeg">3.90</b></span>
+  </div>
+</header>
+
+<div class="toolbar">
+  <input type="text" id="searchInput" placeholder="🔍 Tìm tên bài báo, tác giả, từ khóa..." />
+  <select id="topicFilter">
+    <option value="ALL">Tất cả chủ đề</option>
+  </select>
+  <select id="yearFilter">
+    <option value="ALL">Tất cả năm (2023–2025)</option>
+    <option value="2025">2025</option>
+    <option value="2024">2024</option>
+    <option value="2023">2023</option>
+  </select>
+  <button class="btn active" id="layoutForce" title="Bố cục lực tự nhiên">⚡ Force</button>
+  <button class="btn" id="layoutCluster" title="Phân cụm theo chủ đề">🧩 Cụm chủ đề</button>
+  <button class="btn" id="layoutRadial" title="Vòng tròn theo năm">🎯 Timeline tròn</button>
+  <button class="btn" id="resetBtn" title="Đặt lại bộ lọc & góc nhìn">↺ Đặt lại</button>
+  <div class="slider-group">
+    <span>Ngưỡng cạnh:</span>
+    <input type="range" id="weightSlider" min="0.1" max="0.9" step="0.05" value="0.1">
+    <b id="weightVal">0.10</b>
+  </div>
+</div>
+
+<div class="workspace">
+  <svg id="graphSvg"></svg>
+
+  <div id="searchResults"></div>
+
+  <div class="legend" id="legendBox">
+    <div class="legend-title">Chủ đề nghiên cứu (Click để lọc)</div>
+  </div>
+
+  <div id="tooltip"></div>
+
+  <aside id="drawer">
+    <div class="drawer-header">
+      <span id="drawerBadge" class="badge">Chủ đề</span>
+      <button class="btn" id="closeDrawer">✕ Đóng</button>
+    </div>
+    <div class="drawer-body" id="drawerContent"></div>
+  </aside>
+</div>
+
+<script>
+const RAW_DATA = {"nodes": [{"id": 0, "title": "Unsolvable Problem Detection: Robust Understanding Evaluation for Large Multimodal Models", "authors": "Atsuyuki Miyai, Jingkang Yang, Jingyang Zhang, Yifei Ming, Qing Yu, Go Irie, Yixuan Li, Hai Helen Li, Ziwei Liu, Kiyoharu Aizawa", "year": 2025, "conf": "ACL", "topic": "Multimodal & Vision", "url": "https://aclanthology.org/2025.acl-long.326/", "pdf": "https://aclanthology.org/2025.acl-long.326.pdf", "sizeKb": 5210.4, "kws": ["unsolvable", "unsolvable problem", "problem", "problem detection"], "degree": 1}, {"id": 1, "title": "UniLG: A Unified Structure-aware Framework for Lyrics Generation", "authors": "Tao Qian, Fan Lou, Jiatong Shi, Yuning Wu, Shuai Guo, Xiang Yin, Qin Jin", "year": 2023, "conf": "ACL", "topic": "NLP & Generation", "url": "https://aclanthology.org/2023.acl-long.56/", "pdf": "https://aclanthology.org/2023.acl-long.56.pdf", "sizeKb": 3424.3, "kws": ["lyrics generation", "unified structure", "lyrics", "unified"], "degree": 2}, {"id": 2, "title": "White-Box Multi-Objective Adversarial Attack on Dialogue Generation", "authors": "Yufei Li, Zexin Li, Yingfan Gao, Cong Liu", "year": 2023, "conf": "ACL", "topic": "Safety & Robustness", "url": "https://aclanthology.org/2023.acl-long.100/", "pdf": "https://aclanthology.org/2023.acl-long.100.pdf", "sizeKb": 548.2, "kws": ["multi objective", "white box", "objective", "objective adversarial"], "degree": 1}, {"id": 3, "title": "Progressively Modality Freezing for Multi-Modal Entity Alignment", "authors": "Yani Huang, Xuefeng Zhang, Richong Zhang, Junfan Chen, Jaein Kim", "year": 2024, "conf": "ACL", "topic": "Safety & Robustness", "url": "https://aclanthology.org/2024.acl-long.190/", "pdf": "https://aclanthology.org/2024.acl-long.190.pdf", "sizeKb": 4323.2, "kws": ["multi modal", "progressively modality", "modal entity", "modality freezing"], "degree": 1}, {"id": 4, "title": "Making More of Little Data: Improving Low-Resource Automatic Speech Recognition Using Data Augmentation", "authors": "Martijn Bartelds, Nay San, Bradley McDonnell, Dan Jurafsky, Martijn Wieling", "year": 2023, "conf": "ACL", "topic": "Multimodal & Vision", "url": "https://aclanthology.org/2023.acl-long.42/", "pdf": "https://aclanthology.org/2023.acl-long.42.pdf", "sizeKb": 807.3, "kws": ["data", "making", "speech", "recognition using"], "degree": 1}, {"id": 5, "title": "An Efficient Task-Oriented Dialogue Policy: Evolutionary Reinforcement Learning Injected by Elite Individuals", "authors": "Yangyang Zhao, Ben Niu, Libo Qin, Shihan Wang", "year": 2025, "conf": "ACL", "topic": "RL, Agents & Graph", "url": "https://aclanthology.org/2025.acl-long.171/", "pdf": "https://aclanthology.org/2025.acl-long.171.pdf", "sizeKb": 3832.2, "kws": ["task oriented", "policy", "policy evolutionary", "oriented dialogue"], "degree": 1}, {"id": 6, "title": "InCharacter: Evaluating Personality Fidelity in Role-Playing Agents through Psychological Interviews", "authors": "Xintao Wang, Yunze Xiao, Jen-tse Huang, Siyu Yuan, Rui Xu, Haoran Guo, Quan Tu, Yaying Fei, Ziang Leng, Wei Wang, Jiangjie Chen, Cheng Li, Yanghua Xiao", "year": 2024, "conf": "ACL", "topic": "RL, Agents & Graph", "url": "https://aclanthology.org/2024.acl-long.102/", "pdf": "https://aclanthology.org/2024.acl-long.102.pdf", "sizeKb": 2758.1, "kws": ["psychological interviews", "playing agents", "playing", "role playing"], "degree": 1}, {"id": 7, "title": "Uncovering Visual-Semantic Psycholinguistic Properties from the Distributional Structure of Text Embedding Space", "authors": "Si Wu, Sebastian Bruch", "year": 2025, "conf": "ACL", "topic": "Multimodal & Vision", "url": "https://aclanthology.org/2025.acl-long.281/", "pdf": "https://aclanthology.org/2025.acl-long.281.pdf", "sizeKb": 565.3, "kws": ["properties distributional", "visual semantic", "text embedding", "structure text"], "degree": 1}, {"id": 8, "title": "Entity Tracking in Language Models", "authors": "Najoung Kim, Sebastian Schuster", "year": 2023, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2023.acl-long.213/", "pdf": "https://aclanthology.org/2023.acl-long.213.pdf", "sizeKb": 459.0, "kws": ["tracking language", "entity", "tracking", "language models"], "degree": 13}, {"id": 9, "title": "Real-time Factuality Assessment from Adversarial Feedback", "authors": "Sanxing Chen, Yukun Huang, Bhuwan Dhingra", "year": 2025, "conf": "ACL", "topic": "Safety & Robustness", "url": "https://aclanthology.org/2025.acl-long.81/", "pdf": "https://aclanthology.org/2025.acl-long.81.pdf", "sizeKb": 503.2, "kws": ["time factuality", "time", "feedback", "real"], "degree": 2}, {"id": 10, "title": "A Survey of Post-Training Scaling in Large Language Models", "authors": "Hanyu Lai, Xiao Liu, Junjie Gao, Jiale Cheng, Zehan Qi, Yifan Xu, Shuntian Yao, Dan Zhang, Jinhua Du, Zhenyu Hou, Xin Lv, Minlie Huang, Yuxiao Dong, Jie Tang", "year": 2025, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2025.acl-long.140/", "pdf": "https://aclanthology.org/2025.acl-long.140.pdf", "sizeKb": 545.7, "kws": ["post training", "post", "training scaling", "survey"], "degree": 14}, {"id": 11, "title": "Do Androids Laugh at Electric Sheep? Humor “Understanding” Benchmarks from The New Yorker Caption Contest", "authors": "Jack Hessel, Ana Marasovic, Jena D. Hwang, Lillian Lee, Jeff Da, Rowan Zellers, Robert Mankoff, Yejin Choi", "year": 2023, "conf": "ACL", "topic": "Theory & ML Foundations", "url": "https://aclanthology.org/2023.acl-long.41/", "pdf": "https://aclanthology.org/2023.acl-long.41.pdf", "sizeKb": 3479.4, "kws": ["yorker caption", "yorker", "new yorker", "understanding benchmarks"], "degree": 6}, {"id": 12, "title": "Factually Consistent Summarization via Reinforcement Learning with Textual Entailment Feedback", "authors": "Paul Roit, Johan Ferret, Lior Shani, Roee Aharoni, Geoffrey Cideron, Robert Dadashi, Matthieu Geist, Sertan Girgin, Leonard Hussenot, Orgad Keller, Nikola Momchev, Sabela Ramos Garea, Piotr Stanczyk, Nino Vieillard, Olivier Bachem, Gal Elidan, Avinatan Hassidim, Olivier Pietquin, Idan Szpektor", "year": 2023, "conf": "ACL", "topic": "RL, Agents & Graph", "url": "https://aclanthology.org/2023.acl-long.344/", "pdf": "https://aclanthology.org/2023.acl-long.344.pdf", "sizeKb": 1047.0, "kws": ["summarization reinforcement", "textual", "textual entailment", "feedback"], "degree": 1}, {"id": 13, "title": "Turning Trash into Treasure: Accelerating Inference of Large Language Models with Token Recycling", "authors": "Xianzhen Luo, Yixuan Wang, Qingfu Zhu, Zhiming Zhang, Xuanyu Zhang, Qing Yang, Dongliang Xu", "year": 2025, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2025.acl-long.338/", "pdf": "https://aclanthology.org/2025.acl-long.338.pdf", "sizeKb": 760.6, "kws": ["token recycling", "trash", "trash treasure", "turning trash"], "degree": 7}, {"id": 14, "title": "Text-to-Song: Towards Controllable Music Generation Incorporating Vocal and Accompaniment", "authors": "Zhiqing Hong, Rongjie Huang, Xize Cheng, Yongqi Wang, Ruiqi Li, Fuming You, Zhou Zhao, Zhimeng Zhang", "year": 2024, "conf": "ACL", "topic": "RL, Agents & Graph", "url": "https://aclanthology.org/2024.acl-long.339/", "pdf": "https://aclanthology.org/2024.acl-long.339.pdf", "sizeKb": 842.5, "kws": ["song", "vocal", "text song", "vocal accompaniment"], "degree": 3}, {"id": 15, "title": "Retrieval-free Knowledge Injection through Multi-Document Traversal for Dialogue Models", "authors": "Rui Wang, Jianzhu Bao, Fei Mi, Yi Chen, Hongru Wang, Yasheng Wang, Yitong Li, Lifeng Shang, Kam-Fai Wong, Ruifeng Xu", "year": 2023, "conf": "ACL", "topic": "NLP & Generation", "url": "https://aclanthology.org/2023.acl-long.364/", "pdf": "https://aclanthology.org/2023.acl-long.364.pdf", "sizeKb": 2760.3, "kws": ["traversal", "retrieval free", "traversal dialogue", "multi document"], "degree": 1}, {"id": 16, "title": "Striking Gold in Advertising: Standardization and Exploration of Ad Text Generation", "authors": "Masato Mita, Soichiro Murakami, Akihiko Kato, Peinan Zhang", "year": 2024, "conf": "ACL", "topic": "NLP & Generation", "url": "https://aclanthology.org/2024.acl-long.54/", "pdf": "https://aclanthology.org/2024.acl-long.54.pdf", "sizeKb": 1978.5, "kws": ["striking gold", "striking", "standardization", "standardization exploration"], "degree": 4}, {"id": 17, "title": "Tracking Life’s Ups and Downs: Mining Life Events from Social Media Posts for Mental Health Analysis", "authors": "Minghao Lv, Siyuan Chen, Haoan Jin, Minghao Yuan, Qianqian Ju, Yujia Peng, Kenny Q. Zhu, Mengyue Wu", "year": 2025, "conf": "ACL", "topic": "Theory & ML Foundations", "url": "https://aclanthology.org/2025.acl-long.345/", "pdf": "https://aclanthology.org/2025.acl-long.345.pdf", "sizeKb": 1838.1, "kws": ["life", "ups", "posts mental", "ups downs"], "degree": 1}, {"id": 18, "title": "FairPrism: Evaluating Fairness-Related Harms in Text Generation", "authors": "Eve Fleisig, Aubrie Amstutz, Chad Atalla, Su Lin Blodgett, Hal Daumé III, Alexandra Olteanu, Emily Sheng, Dan Vann, Hanna Wallach", "year": 2023, "conf": "ACL", "topic": "Safety & Robustness", "url": "https://aclanthology.org/2023.acl-long.343/", "pdf": "https://aclanthology.org/2023.acl-long.343.pdf", "sizeKb": 2088.4, "kws": ["related", "related harms", "text generation", "evaluating"], "degree": 5}, {"id": 19, "title": "Binary Classifier Optimization for Large Language Model Alignment", "authors": "Seungjae Jung, Gunsoo Han, Daniel Wontae Nam, Kyoung-Woon On", "year": 2025, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2025.acl-long.93/", "pdf": "https://aclanthology.org/2025.acl-long.93.pdf", "sizeKb": 467.5, "kws": ["optimization large", "model alignment", "optimization", "alignment"], "degree": 7}, {"id": 20, "title": "Generative Explore-Exploit: Training-free Optimization of Generative Recommender Systems using LLM Optimizers", "authors": "Lütfi Kerem Senel, Besnik Fetahu, Davis Yoshida, Zhiyu Chen, Giuseppe Castellucci, Nikhita Vedula, Jason Ingyu Choi, Shervin Malmasi", "year": 2024, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2024.acl-long.295/", "pdf": "https://aclanthology.org/2024.acl-long.295.pdf", "sizeKb": 629.0, "kws": ["generative", "optimizers", "using llm", "recommender systems"], "degree": 2}, {"id": 21, "title": "Evaluating Lexical Proficiency in Neural Language Models", "authors": "Cristiano Ciaccio, Alessio Miaschi, Felice Dell’Orletta", "year": 2025, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2025.acl-long.64/", "pdf": "https://aclanthology.org/2025.acl-long.64.pdf", "sizeKb": 1056.5, "kws": ["neural", "proficiency", "proficiency neural", "neural language"], "degree": 3}, {"id": 22, "title": "Privacy-Preserving Domain Adaptation of Semantic Parsers", "authors": "Fatemehsadat Mireshghallah, Yu Su, Tatsunori Hashimoto, Jason Eisner, Richard Shin", "year": 2023, "conf": "ACL", "topic": "Safety & Robustness", "url": "https://aclanthology.org/2023.acl-long.271/", "pdf": "https://aclanthology.org/2023.acl-long.271.pdf", "sizeKb": 595.2, "kws": ["preserving domain", "parsers", "privacy preserving", "privacy"], "degree": 1}, {"id": 23, "title": "Divide, Conquer, and Combine: Mixture of Semantic-Independent Experts for Zero-Shot Dialogue State Tracking", "authors": "Qingyue Wang, Liang Ding, Yanan Cao, Yibing Zhan, Zheng Lin, Shi Wang, Dacheng Tao, Li Guo", "year": 2023, "conf": "ACL", "topic": "NLP & Generation", "url": "https://aclanthology.org/2023.acl-long.114/", "pdf": "https://aclanthology.org/2023.acl-long.114.pdf", "sizeKb": 2230.1, "kws": ["mixture semantic", "mixture", "state", "state tracking"], "degree": 7}, {"id": 24, "title": "StreamVoice: Streamable Context-Aware Language Modeling for Real-time Zero-Shot Voice Conversion", "authors": "Zhichao Wang, Yuanzhe Chen, Xinsheng Wang, Lei Xie, Yuping Wang", "year": 2024, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2024.acl-long.396/", "pdf": "https://aclanthology.org/2024.acl-long.396.pdf", "sizeKb": 1161.8, "kws": ["streamable", "streamable context", "modeling real", "voice"], "degree": 5}, {"id": 25, "title": "Harnessing the Power of Large Language Models for Natural Language to First-Order Logic Translation", "authors": "Yuan Yang, Siheng Xiong, Ali Payani, Ehsan Shareghi, Faramarz Fekri", "year": 2024, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2024.acl-long.375/", "pdf": "https://aclanthology.org/2024.acl-long.375.pdf", "sizeKb": 1281.5, "kws": ["power large", "order logic", "power", "models natural"], "degree": 16}, {"id": 26, "title": "LaMP: When Large Language Models Meet Personalization", "authors": "Alireza Salemi, Sheshera Mysore, Michael Bendersky, Hamed Zamani", "year": 2024, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2024.acl-long.399/", "pdf": "https://aclanthology.org/2024.acl-long.399.pdf", "sizeKb": 896.9, "kws": ["meet", "meet personalization", "personalization", "models meet"], "degree": 13}, {"id": 27, "title": "Planning Like Human: A Dual-process Framework for Dialogue Planning", "authors": "Tao He, Lizi Liao, Yixin Cao, Yuanxing Liu, Ming Liu, Zerui Chen, Bing Qin", "year": 2024, "conf": "ACL", "topic": "RL, Agents & Graph", "url": "https://aclanthology.org/2024.acl-long.262/", "pdf": "https://aclanthology.org/2024.acl-long.262.pdf", "sizeKb": 595.3, "kws": ["planning", "process", "process framework", "planning like"], "degree": 3}, {"id": 28, "title": "RobuT: A Systematic Study of Table QA Robustness Against Human-Annotated Adversarial Perturbations", "authors": "Yilun Zhao, Chen Zhao, Linyong Nan, Zhenting Qi, Wenlin Zhang, Xiangru Tang, Boyu Mi, Dragomir Radev", "year": 2023, "conf": "ACL", "topic": "Safety & Robustness", "url": "https://aclanthology.org/2023.acl-long.334/", "pdf": "https://aclanthology.org/2023.acl-long.334.pdf", "sizeKb": 620.6, "kws": ["table", "systematic", "robut systematic", "robut"], "degree": 1}, {"id": 29, "title": "Are Any-to-Any Models More Consistent Across Modality Transfers Than Specialists?", "authors": "Jiwan Chung, Janghan Yoon, Junhyeong Park, Sangeyl Lee, Joowon Yang, Sooyeon Park, Youngjae Yu", "year": 2025, "conf": "ACL", "topic": "Theory & ML Foundations", "url": "https://aclanthology.org/2025.acl-long.130/", "pdf": "https://aclanthology.org/2025.acl-long.130.pdf", "sizeKb": 10201.4, "kws": ["models consistent", "transfers", "modality transfers", "specialists"], "degree": 1}, {"id": 30, "title": "Generating EDU Extracts for Plan-Guided Summary Re-Ranking", "authors": "Griffin Adams, Alex Fabbri, Faisal Ladhak, Noémie Elhadad, Kathleen McKeown", "year": 2023, "conf": "ACL", "topic": "NLP & Generation", "url": "https://aclanthology.org/2023.acl-long.151/", "pdf": "https://aclanthology.org/2023.acl-long.151.pdf", "sizeKb": 980.0, "kws": ["summary ranking", "plan guided", "summary", "plan"], "degree": 2}, {"id": 31, "title": "miCSE: Mutual Information Contrastive Learning for Low-shot Sentence Embeddings", "authors": "Tassilo Klein, Moin Nabi", "year": 2023, "conf": "ACL", "topic": "Theory & ML Foundations", "url": "https://aclanthology.org/2023.acl-long.339/", "pdf": "https://aclanthology.org/2023.acl-long.339.pdf", "sizeKb": 1066.2, "kws": ["micse", "micse mutual", "low shot", "mutual information"], "degree": 2}, {"id": 32, "title": "Node Placement in Argument Maps: Modeling Unidirectional Relations in High & Low-Resource Scenarios", "authors": "Iman Jundi, Neele Falk, Eva Maria Vecchi, Gabriella Lapesa", "year": 2023, "conf": "ACL", "topic": "NLP & Generation", "url": "https://aclanthology.org/2023.acl-long.322/", "pdf": "https://aclanthology.org/2023.acl-long.322.pdf", "sizeKb": 1795.7, "kws": ["resource scenarios", "placement", "unidirectional relations", "unidirectional"], "degree": 1}, {"id": 33, "title": "SCOTT: Self-Consistent Chain-of-Thought Distillation", "authors": "Peifeng Wang, Zhengyang Wang, Zheng Li, Yifan Gao, Bing Yin, Xiang Ren", "year": 2023, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2023.acl-long.304/", "pdf": "https://aclanthology.org/2023.acl-long.304.pdf", "sizeKb": 850.6, "kws": ["thought distillation", "thought", "distillation", "consistent"], "degree": 4}, {"id": 34, "title": "Hybrid Knowledge Transfer for Improved Cross-Lingual Event Detection via Hierarchical Sample Selection", "authors": "Luis Guzman Nateras, Franck Dernoncourt, Thien Nguyen", "year": 2023, "conf": "ACL", "topic": "Theory & ML Foundations", "url": "https://aclanthology.org/2023.acl-long.296/", "pdf": "https://aclanthology.org/2023.acl-long.296.pdf", "sizeKb": 497.0, "kws": ["sample selection", "sample", "transfer", "transfer improved"], "degree": 1}, {"id": 35, "title": "PITA: Prompting Task Interaction for Argumentation Mining", "authors": "Yang Sun, Muyi Wang, Jianzhu Bao, Bin Liang, Xiaoyan Zhao, Caihua Yang, Min Yang, Ruifeng Xu", "year": 2024, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2024.acl-long.275/", "pdf": "https://aclanthology.org/2024.acl-long.275.pdf", "sizeKb": 682.9, "kws": ["prompting task", "pita prompting", "task interaction", "pita"], "degree": 1}, {"id": 36, "title": "Segment-Level Diffusion: A Framework for Controllable Long-Form Generation with Diffusion Language Models", "authors": "Xiaochen Zhu, Georgi Karadzhov, Chenxi Whitehouse, Andreas Vlachos", "year": 2025, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2025.acl-long.210/", "pdf": "https://aclanthology.org/2025.acl-long.210.pdf", "sizeKb": 677.3, "kws": ["diffusion", "controllable", "long", "framework"], "degree": 9}, {"id": 37, "title": "Self-Edit: Fault-Aware Code Editor for Code Generation", "authors": "Kechi Zhang, Zhuo Li, Jia Li, Ge Li, Zhi Jin", "year": 2023, "conf": "ACL", "topic": "NLP & Generation", "url": "https://aclanthology.org/2023.acl-long.45/", "pdf": "https://aclanthology.org/2023.acl-long.45.pdf", "sizeKb": 1059.4, "kws": ["code", "aware", "self", "generation"], "degree": 4}, {"id": 38, "title": "LegalReasoner: Step-wised Verification-Correction for Legal Judgment Reasoning", "authors": "Weijie Shi, Han Zhu, Jiaming Ji, Mengze Li, Jipeng Zhang, Ruiyuan Zhang, Jia Zhu, Jiajie Xu, Sirui Han, Yike Guo", "year": 2025, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2025.acl-long.361/", "pdf": "https://aclanthology.org/2025.acl-long.361.pdf", "sizeKb": 650.3, "kws": ["step wised", "wised verification", "verification correction", "verification"], "degree": 1}, {"id": 39, "title": "CLCL: Non-compositional Expression Detection with Contrastive Learning and Curriculum Learning", "authors": "Jianing Zhou, Ziheng Zeng, Suma Bhat", "year": 2023, "conf": "ACL", "topic": "Theory & ML Foundations", "url": "https://aclanthology.org/2023.acl-long.43/", "pdf": "https://aclanthology.org/2023.acl-long.43.pdf", "sizeKb": 6470.2, "kws": ["learning", "non", "non compositional", "contrastive learning"], "degree": 5}, {"id": 40, "title": "Probing Language Models for Pre-training Data Detection", "authors": "Zhenhua Liu, Tong Zhu, Chuanyuan Tan, Bing Liu, Haonan Lu, Wenliang Chen", "year": 2024, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2024.acl-long.86/", "pdf": "https://aclanthology.org/2024.acl-long.86.pdf", "sizeKb": 357.0, "kws": ["pre training", "probing language", "models pre", "pre"], "degree": 5}, {"id": 41, "title": "What Makes Pre-trained Language Models Better Zero-shot Learners?", "authors": "Jinghui Lu, Dongsheng Zhu, Weidong Han, Rui Zhao, Brian Mac Namee, Fei Tan", "year": 2023, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2023.acl-long.128/", "pdf": "https://aclanthology.org/2023.acl-long.128.pdf", "sizeKb": 696.3, "kws": ["makes pre", "trained language", "trained", "pre trained"], "degree": 6}, {"id": 42, "title": "T2S-GPT: Dynamic Vector Quantization for Autoregressive Sign Language Production from Text", "authors": "Aoxiong Yin, Haoyuan Li, Kai Shen, Siliang Tang, Yueting Zhuang", "year": 2024, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2024.acl-long.183/", "pdf": "https://aclanthology.org/2024.acl-long.183.pdf", "sizeKb": 7679.9, "kws": ["t2s gpt", "production text", "vector", "vector quantization"], "degree": 2}, {"id": 43, "title": "Pouring Your Heart Out: Investigating the Role of Figurative Language in Online Expressions of Empathy", "authors": "Gyeongeun Lee, Christina Wong, Meghan Guo, Natalie Parde", "year": 2024, "conf": "ACL", "topic": "Theory & ML Foundations", "url": "https://aclanthology.org/2024.acl-long.31/", "pdf": "https://aclanthology.org/2024.acl-long.31.pdf", "sizeKb": 213.1, "kws": ["pouring heart", "pouring", "role figurative", "online expressions"], "degree": 1}, {"id": 44, "title": "DiffusEmp: A Diffusion Model-Based Framework with Multi-Grained Control for Empathetic Response Generation", "authors": "Guanqun Bi, Lei Shen, Yanan Cao, Meng Chen, Yuqiang Xie, Zheng Lin, Xiaodong He", "year": 2023, "conf": "ACL", "topic": "Multimodal & Vision", "url": "https://aclanthology.org/2023.acl-long.158/", "pdf": "https://aclanthology.org/2023.acl-long.158.pdf", "sizeKb": 3331.8, "kws": ["response generation", "multi grained", "model based", "control"], "degree": 3}, {"id": 45, "title": "Uncertainty in Causality: A New Frontier", "authors": "Shaobo Cui, Luca Mouchel, Boi Faltings", "year": 2025, "conf": "ACL", "topic": "RL, Agents & Graph", "url": "https://aclanthology.org/2025.acl-long.396/", "pdf": "https://aclanthology.org/2025.acl-long.396.pdf", "sizeKb": 2974.0, "kws": ["new frontier", "uncertainty causality", "uncertainty", "new"], "degree": 1}, {"id": 46, "title": "Attribute First, then Generate: Locally-attributable Grounded Text Generation", "authors": "Aviv Slobodkin, Eran Hirsch, Arie Cattan, Tal Schuster, Ido Dagan", "year": 2024, "conf": "ACL", "topic": "NLP & Generation", "url": "https://aclanthology.org/2024.acl-long.182/", "pdf": "https://aclanthology.org/2024.acl-long.182.pdf", "sizeKb": 843.9, "kws": ["text generation", "text", "generation"], "degree": 8}, {"id": 47, "title": "Large Language Models are Good Relational Learners", "authors": "Fang Wu, Vijay Prakash Dwivedi, Jure Leskovec", "year": 2025, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2025.acl-long.386/", "pdf": "https://aclanthology.org/2025.acl-long.386.pdf", "sizeKb": 1391.4, "kws": ["models good", "relational", "relational learners", "good"], "degree": 16}, {"id": 48, "title": "PVGRU: Generating Diverse and Relevant Dialogue Responses via Pseudo-Variational Mechanism", "authors": "Yongkang Liu, Shi Feng, Daling Wang, Yifei Zhang, Hinrich Schütze", "year": 2023, "conf": "ACL", "topic": "NLP & Generation", "url": "https://aclanthology.org/2023.acl-long.185/", "pdf": "https://aclanthology.org/2023.acl-long.185.pdf", "sizeKb": 864.8, "kws": ["responses pseudo", "pseudo variational", "variational mechanism", "variational"], "degree": 1}, {"id": 49, "title": "Hidden Schema Networks", "authors": "Ramses Sanchez, Lukas Conrads, Pascal Welke, Kostadin Cvejoski, Cesar Ojeda Marin", "year": 2023, "conf": "ACL", "topic": "Theory & ML Foundations", "url": "https://aclanthology.org/2023.acl-long.263/", "pdf": "https://aclanthology.org/2023.acl-long.263.pdf", "sizeKb": 2032.0, "kws": ["networks"], "degree": 1}, {"id": 50, "title": "CANDLE: Iterative Conceptualization and Instantiation Distillation from Large Language Models for Commonsense Reasoning", "authors": "Weiqi Wang, Tianqing Fang, Chunyang Li, Haochen Shi, Wenxuan Ding, Baixuan Xu, Zhaowei Wang, Jiaxin Bai, Xin Liu, Cheng Jiayang, Chunkit Chan, Yangqiu Song", "year": 2024, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2024.acl-long.128/", "pdf": "https://aclanthology.org/2024.acl-long.128.pdf", "sizeKb": 929.3, "kws": ["models commonsense", "distillation", "reasoning", "large language"], "degree": 20}, {"id": 51, "title": "In-context Mixing (ICM): Code-mixed Prompts for Multilingual LLMs", "authors": "Bhavani Shankar, Preethi Jyothi, Pushpak Bhattacharyya", "year": 2024, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2024.acl-long.228/", "pdf": "https://aclanthology.org/2024.acl-long.228.pdf", "sizeKb": 352.6, "kws": ["mixed", "prompts multilingual", "prompts", "multilingual llms"], "degree": 3}, {"id": 52, "title": "FineSurE: Fine-grained Summarization Evaluation using LLMs", "authors": "Hwanjun Song, Hang Su, Igor Shalyminov, Jason Cai, Saab Mansour", "year": 2024, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2024.acl-long.51/", "pdf": "https://aclanthology.org/2024.acl-long.51.pdf", "sizeKb": 717.0, "kws": ["summarization evaluation", "using llms", "fine", "summarization"], "degree": 2}, {"id": 53, "title": "Early Discovery of Disappearing Entities in Microblogs", "authors": "Satoshi Akasaki, Naoki Yoshinaga, Masashi Toyoda", "year": 2023, "conf": "ACL", "topic": "Theory & ML Foundations", "url": "https://aclanthology.org/2023.acl-long.247/", "pdf": "https://aclanthology.org/2023.acl-long.247.pdf", "sizeKb": 1019.1, "kws": ["microblogs"], "degree": 1}, {"id": 54, "title": "MAPS: Motivation-Aware Personalized Search via LLM-Driven Consultation Alignment", "authors": "Weicong Qin, Yi Xu, Weijie Yu, Chenglei Shen, Ming He, Jianping Fan, Xiao Zhang, Jun Xu", "year": 2025, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2025.acl-long.152/", "pdf": "https://aclanthology.org/2025.acl-long.152.pdf", "sizeKb": 926.6, "kws": ["motivation aware", "personalized", "maps motivation", "motivation"], "degree": 1}, {"id": 55, "title": "Front Matter", "authors": "", "year": 2025, "conf": "ACL", "topic": "Theory & ML Foundations", "url": "https://aclanthology.org/2025.acl-long.0/", "pdf": "https://aclanthology.org/2025.acl-long.0.pdf", "sizeKb": 2960.1, "kws": ["matter"], "degree": 1}, {"id": 56, "title": "Influences on LLM Calibration: A Study of Response Agreement, Loss Functions, and Prompt Styles", "authors": "Yuxi Xia, Pedro Henrique Luz De Araujo, Klim Zaporojets, Benjamin Roth", "year": 2025, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2025.acl-long.188/", "pdf": "https://aclanthology.org/2025.acl-long.188.pdf", "sizeKb": 1090.4, "kws": ["response agreement", "study response", "prompt styles", "styles"], "degree": 1}, {"id": 57, "title": "The Impossibility of Fair LLMs", "authors": "Jacy Reese Anthis, Kristian Lum, Michael Ekstrand, Avi Feller, Chenhao Tan", "year": 2025, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2025.acl-long.5/", "pdf": "https://aclanthology.org/2025.acl-long.5.pdf", "sizeKb": 199.6, "kws": ["llms"], "degree": 6}, {"id": 58, "title": "Self-Contrast: Better Reflection Through Inconsistent Solving Perspectives", "authors": "Wenqi Zhang, Yongliang Shen, Linjuan Wu, Qiuying Peng, Jun Wang, Yueting Zhuang, Weiming Lu", "year": 2024, "conf": "ACL", "topic": "Theory & ML Foundations", "url": "https://aclanthology.org/2024.acl-long.197/", "pdf": "https://aclanthology.org/2024.acl-long.197.pdf", "sizeKb": 2307.0, "kws": ["reflection", "reflection inconsistent", "solving", "solving perspectives"], "degree": 2}, {"id": 59, "title": "TEACH: A Contrastive Knowledge Adaptive Distillation Framework for Classical Chinese Understanding", "authors": "Yuting Wei, Qi Meng, Yuanxing Xu, Bin Wu", "year": 2025, "conf": "ACL", "topic": "Theory & ML Foundations", "url": "https://aclanthology.org/2025.acl-long.178/", "pdf": "https://aclanthology.org/2025.acl-long.178.pdf", "sizeKb": 1313.9, "kws": ["teach contrastive", "teach", "contrastive", "knowledge"], "degree": 4}, {"id": 60, "title": "NICE: To Optimize In-Context Examples or Not?", "authors": "Pragya Srivastava, Satvik Golechha, Amit Deshpande, Amit Sharma", "year": 2024, "conf": "ACL", "topic": "RL, Agents & Graph", "url": "https://aclanthology.org/2024.acl-long.300/", "pdf": "https://aclanthology.org/2024.acl-long.300.pdf", "sizeKb": 463.8, "kws": ["nice", "nice optimize", "optimize", "optimize context"], "degree": 1}, {"id": 61, "title": "Benchmarking and Improving Compositional Generalization of Multi-aspect Controllable Text Generation", "authors": "Tianqi Zhong, Zhaoyi Li, Quan Wang, Linqi Song, Ying Wei, Defu Lian, Zhendong Mao", "year": 2024, "conf": "ACL", "topic": "RL, Agents & Graph", "url": "https://aclanthology.org/2024.acl-long.351/", "pdf": "https://aclanthology.org/2024.acl-long.351.pdf", "sizeKb": 2925.5, "kws": ["compositional", "multi aspect", "aspect", "controllable"], "degree": 9}, {"id": 62, "title": "QAEncoder: Towards Aligned Representation Learning in Question Answering Systems", "authors": "Zhengren Wang, Qinhan Yu, Shida Wei, Zhiyu Li, Feiyu Xiong, Xiaoxing Wang, Simin Niu, Hao Liang, Wentao Zhang", "year": 2025, "conf": "ACL", "topic": "NLP & Generation", "url": "https://aclanthology.org/2025.acl-long.217/", "pdf": "https://aclanthology.org/2025.acl-long.217.pdf", "sizeKb": 2840.7, "kws": ["qaencoder", "question answering", "representation", "representation learning"], "degree": 1}, {"id": 63, "title": "VisualWebArena: Evaluating Multimodal Agents on Realistic Visual Web Tasks", "authors": "Jing Yu Koh, Robert Lo, Lawrence Jang, Vikram Duvvur, Ming Lim, Po-Yu Huang, Graham Neubig, Shuyan Zhou, Russ Salakhutdinov, Daniel Fried", "year": 2024, "conf": "ACL", "topic": "Multimodal & Vision", "url": "https://aclanthology.org/2024.acl-long.50/", "pdf": "https://aclanthology.org/2024.acl-long.50.pdf", "sizeKb": 4334.7, "kws": ["visual web", "multimodal agents", "visualwebarena", "visualwebarena evaluating"], "degree": 3}, {"id": 64, "title": "The UD-NewsCrawl Treebank: Reflections and Challenges from a Large-scale Tagalog Syntactic Annotation Project", "authors": "Angelina Aspra Aquino, Lester James Validad Miranda, Elsie Marie T. Or", "year": 2025, "conf": "ACL", "topic": "Theory & ML Foundations", "url": "https://aclanthology.org/2025.acl-long.357/", "pdf": "https://aclanthology.org/2025.acl-long.357.pdf", "sizeKb": 4004.0, "kws": ["newscrawl", "tagalog", "ud newscrawl", "syntactic annotation"], "degree": 1}, {"id": 65, "title": "Cross-model Transferability among Large Language Models on the Platonic Representations of Concepts", "authors": "Youcheng Huang, Chen Huang, Duanyu Feng, Wenqiang Lei, Jiancheng Lv", "year": 2025, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2025.acl-long.185/", "pdf": "https://aclanthology.org/2025.acl-long.185.pdf", "sizeKb": 2599.6, "kws": ["representations concepts", "transferability", "platonic", "representations"], "degree": 8}, {"id": 66, "title": "What Does the Bot Say? Opportunities and Risks of Large Language Models in Social Media Bot Detection", "authors": "Shangbin Feng, Herun Wan, Ningnan Wang, Zhaoxuan Tan, Minnan Luo, Yulia Tsvetkov", "year": 2024, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2024.acl-long.196/", "pdf": "https://aclanthology.org/2024.acl-long.196.pdf", "sizeKb": 948.6, "kws": ["bot", "risks", "opportunities", "say opportunities"], "degree": 3}, {"id": 67, "title": "UHGEval: Benchmarking the Hallucination of Chinese Large Language Models via Unconstrained Generation", "authors": "Xun Liang, Shichao Song, Simin Niu, Zhiyu Li, Feiyu Xiong, Bo Tang, Yezhaohui Wang, Dawei He, Cheng Peng, Zhonghao Wang, Haiying Deng", "year": 2024, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2024.acl-long.288/", "pdf": "https://aclanthology.org/2024.acl-long.288.pdf", "sizeKb": 4699.8, "kws": ["unconstrained", "uhgeval benchmarking", "uhgeval", "unconstrained generation"], "degree": 16}, {"id": 68, "title": "AutoAct: Automatic Agent Learning from Scratch for QA via Self-Planning", "authors": "Shuofei Qiao, Ningyu Zhang, Runnan Fang, Yujie Luo, Wangchunshu Zhou, Yuchen Jiang, Chengfei Lv, Huajun Chen", "year": 2024, "conf": "ACL", "topic": "RL, Agents & Graph", "url": "https://aclanthology.org/2024.acl-long.165/", "pdf": "https://aclanthology.org/2024.acl-long.165.pdf", "sizeKb": 836.3, "kws": ["qa self", "agent", "automatic", "qa"], "degree": 2}, {"id": 69, "title": "ListT5: Listwise Reranking with Fusion-in-Decoder Improves Zero-shot Retrieval", "authors": "Soyoung Yoon, Eunbi Choi, Jiyeon Kim, Hyeongu Yun, Yireun Kim, Seung-won Hwang", "year": 2024, "conf": "ACL", "topic": "NLP & Generation", "url": "https://aclanthology.org/2024.acl-long.125/", "pdf": "https://aclanthology.org/2024.acl-long.125.pdf", "sizeKb": 1544.7, "kws": ["reranking fusion", "reranking", "retrieval", "fusion"], "degree": 4}, {"id": 70, "title": "Are AI-Generated Text Detectors Robust to Adversarial Perturbations?", "authors": "Guanhua Huang, Yuchen Zhang, Zhe Li, Yongjian You, Mingze Wang, Zhouwang Yang", "year": 2024, "conf": "ACL", "topic": "Safety & Robustness", "url": "https://aclanthology.org/2024.acl-long.327/", "pdf": "https://aclanthology.org/2024.acl-long.327.pdf", "sizeKb": 529.3, "kws": ["text detectors", "adversarial perturbations", "robust adversarial", "perturbations"], "degree": 3}, {"id": 71, "title": "Pandora’s Box or Aladdin’s Lamp: A Comprehensive Analysis Revealing the Role of RAG Noise in Large Language Models", "authors": "Jinyang Wu, Shuai Zhang, Feihu Che, Mingkuan Feng, Pengpeng Shao, Jianhua Tao", "year": 2025, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2025.acl-long.250/", "pdf": "https://aclanthology.org/2025.acl-long.250.pdf", "sizeKb": 3221.4, "kws": ["noise", "role rag", "rag", "rag noise"], "degree": 7}, {"id": 72, "title": "Strengthened Symbol Binding Makes Large Language Models Reliable Multiple-Choice Selectors", "authors": "Mengge Xue, Zhenyu Hu, Liqun Liu, Kuo Liao, Shuang Li, Honglin Han, Meng Zhao, Chengguo Yin", "year": 2024, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2024.acl-long.237/", "pdf": "https://aclanthology.org/2024.acl-long.237.pdf", "sizeKb": 626.3, "kws": ["symbol binding", "makes large", "reliable", "reliable multiple"], "degree": 7}, {"id": 73, "title": "Counterspeeches up my sleeve! Intent Distribution Learning and Persistent Fusion for Intent-Conditioned Counterspeech Generation", "authors": "Rishabh Gupta, Shaily Desai, Manvi Goel, Anil Bandhakavi, Tanmoy Chakraborty, Md. Shad Akhtar", "year": 2023, "conf": "ACL", "topic": "Multimodal & Vision", "url": "https://aclanthology.org/2023.acl-long.318/", "pdf": "https://aclanthology.org/2023.acl-long.318.pdf", "sizeKb": 806.7, "kws": ["intent", "persistent", "persistent fusion", "sleeve"], "degree": 1}, {"id": 74, "title": "Token Prepending: A Training-Free Approach for Eliciting Better Sentence Embeddings from LLMs", "authors": "Yuchen Fu, Zifeng Cheng, Zhiwei Jiang, Zhonghui Wang, Yafeng Yin, Zhengliang Li, Qing Gu", "year": 2025, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2025.acl-long.159/", "pdf": "https://aclanthology.org/2025.acl-long.159.pdf", "sizeKb": 446.5, "kws": ["prepending training", "token prepending", "prepending", "approach"], "degree": 3}, {"id": 75, "title": "Detection of Human and Machine-Authored Fake News in Urdu", "authors": "Muhammad Zain Ali, Yuxia Wang, Bernhard Pfahringer, Tony C Smith", "year": 2025, "conf": "ACL", "topic": "Theory & ML Foundations", "url": "https://aclanthology.org/2025.acl-long.170/", "pdf": "https://aclanthology.org/2025.acl-long.170.pdf", "sizeKb": 512.2, "kws": ["machine", "news", "news urdu", "urdu"], "degree": 1}, {"id": 76, "title": "WeCheck: Strong Factual Consistency Checker via Weakly Supervised Learning", "authors": "Wenhao Wu, Wei Li, Xinyan Xiao, Jiachen Liu, Sujian Li, Yajuan Lyu", "year": 2023, "conf": "ACL", "topic": "Theory & ML Foundations", "url": "https://aclanthology.org/2023.acl-long.18/", "pdf": "https://aclanthology.org/2023.acl-long.18.pdf", "sizeKb": 1085.3, "kws": ["wecheck", "weakly supervised", "supervised", "supervised learning"], "degree": 1}, {"id": 77, "title": "When Does Translation Require Context? A Data-driven, Multilingual Exploration", "authors": "Patrick Fernandes, Kayo Yin, Emmy Liu, André Martins, Graham Neubig", "year": 2023, "conf": "ACL", "topic": "NLP & Generation", "url": "https://aclanthology.org/2023.acl-long.36/", "pdf": "https://aclanthology.org/2023.acl-long.36.pdf", "sizeKb": 850.0, "kws": ["require", "multilingual exploration", "translation require", "require context"], "degree": 1}, {"id": 78, "title": "BelarusianGLUE: Towards a Natural Language Understanding Benchmark for Belarusian", "authors": "Maksim Aparovich, Volha Harytskaya, Vladislav Poritski, Oksana Volchek, Pavel Smrz", "year": 2025, "conf": "ACL", "topic": "Theory & ML Foundations", "url": "https://aclanthology.org/2025.acl-long.25/", "pdf": "https://aclanthology.org/2025.acl-long.25.pdf", "sizeKb": 269.3, "kws": ["understanding benchmark", "natural", "natural language", "benchmark"], "degree": 4}, {"id": 79, "title": "DiffusionNER: Boundary Diffusion for Named Entity Recognition", "authors": "Yongliang Shen, Kaitao Song, Xu Tan, Dongsheng Li, Weiming Lu, Yueting Zhuang", "year": 2023, "conf": "ACL", "topic": "Multimodal & Vision", "url": "https://aclanthology.org/2023.acl-long.215/", "pdf": "https://aclanthology.org/2023.acl-long.215.pdf", "sizeKb": 910.9, "kws": ["named entity", "named", "recognition", "entity"], "degree": 4}, {"id": 80, "title": "ACLM: A Selective-Denoising based Generative Data Augmentation Approach for Low-Resource Complex NER", "authors": "Sreyan Ghosh, Utkarsh Tyagi, Manan Suri, Sonal Kumar, Ramaneswaran S, Dinesh Manocha", "year": 2023, "conf": "ACL", "topic": "Theory & ML Foundations", "url": "https://aclanthology.org/2023.acl-long.8/", "pdf": "https://aclanthology.org/2023.acl-long.8.pdf", "sizeKb": 3699.5, "kws": ["ner", "resource complex", "augmentation", "data augmentation"], "degree": 3}, {"id": 81, "title": "Probing the Multi-turn Planning Capabilities of LLMs via 20 Question Games", "authors": "Yizhe Zhang, Jiarui Lu, Navdeep Jaitly", "year": 2024, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2024.acl-long.82/", "pdf": "https://aclanthology.org/2024.acl-long.82.pdf", "sizeKb": 3631.0, "kws": ["multi turn", "turn planning", "probing multi", "question games"], "degree": 2}, {"id": 82, "title": "CodeScope: An Execution-based Multilingual Multitask Multidimensional Benchmark for Evaluating LLMs on Code Understanding and Generation", "authors": "Weixiang Yan, Haitian Liu, Yunkun Wang, Yunzhe Li, Qian Chen, Wen Wang, Tingyu Lin, Weishan Zhao, Li Zhu, Hari Sundaram, Shuiguang Deng", "year": 2024, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2024.acl-long.301/", "pdf": "https://aclanthology.org/2024.acl-long.301.pdf", "sizeKb": 460.8, "kws": ["multidimensional benchmark", "multidimensional", "understanding generation", "multilingual multitask"], "degree": 5}, {"id": 83, "title": "AdamMeme: Adaptively Probe the Reasoning Capacity of Multimodal Large Language Models on Harmfulness", "authors": "Zixin Chen, Hongzhan Lin, Kaixin Li, Ziyang Luo, Zhen Ye, Guang Chen, Zhiyong Huang, Jing Ma", "year": 2025, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2025.acl-long.213/", "pdf": "https://aclanthology.org/2025.acl-long.213.pdf", "sizeKb": 12840.2, "kws": ["probe reasoning", "reasoning capacity", "multimodal large", "models harmfulness"], "degree": 14}, {"id": 84, "title": "Nemotron-CC: Transforming Common Crawl into a Refined Long-Horizon Pretraining Dataset", "authors": "Dan Su, Kezhi Kong, Ying Lin, Joseph Jennings, Brandon Norick, Markus Kliegl, Mostofa Patwary, Mohammad Shoeybi, Bryan Catanzaro", "year": 2025, "conf": "ACL", "topic": "Theory & ML Foundations", "url": "https://aclanthology.org/2025.acl-long.123/", "pdf": "https://aclanthology.org/2025.acl-long.123.pdf", "sizeKb": 305.3, "kws": ["refined long", "nemotron", "nemotron cc", "refined"], "degree": 1}, {"id": 85, "title": "BIPro: Zero-shot Chinese Poem Generation via Block Inverse Prompting Constrained Generation Framework", "authors": "Xu Zou", "year": 2025, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2025.acl-long.56/", "pdf": "https://aclanthology.org/2025.acl-long.56.pdf", "sizeKb": 2777.4, "kws": ["generation", "prompting constrained", "poem generation", "poem"], "degree": 8}, {"id": 86, "title": "Multimodal Transformers are Hierarchical Modal-wise Heterogeneous Graphs", "authors": "Yijie Jin, Junjie Peng, Xuanchao Lin, Haochen Yuan, Lan Wang, Cangzhi Zheng", "year": 2025, "conf": "ACL", "topic": "Multimodal & Vision", "url": "https://aclanthology.org/2025.acl-long.109/", "pdf": "https://aclanthology.org/2025.acl-long.109.pdf", "sizeKb": 3846.5, "kws": ["transformers hierarchical", "modal wise", "wise heterogeneous", "wise"], "degree": 1}, {"id": 87, "title": "What Makes a Good Natural Language Prompt?", "authors": "Do Xuan Long, Duy Dinh, Ngoc-Hai Nguyen, Kenji Kawaguchi, Nancy F. Chen, Shafiq Joty, Min-Yen Kan", "year": 2025, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2025.acl-long.292/", "pdf": "https://aclanthology.org/2025.acl-long.292.pdf", "sizeKb": 646.8, "kws": ["makes good", "good", "natural", "makes"], "degree": 3}, {"id": 88, "title": "Explaining How Transformers Use Context to Build Predictions", "authors": "Javier Ferrando, Gerard I. Gállego, Ioannis Tsiamas, Marta R. Costa-jussà", "year": 2023, "conf": "ACL", "topic": "NLP & Generation", "url": "https://aclanthology.org/2023.acl-long.301/", "pdf": "https://aclanthology.org/2023.acl-long.301.pdf", "sizeKb": 2854.1, "kws": ["predictions", "transformers use", "use", "use context"], "degree": 2}, {"id": 89, "title": "G-Safeguard: A Topology-Guided Security Lens and Treatment on LLM-based Multi-agent Systems", "authors": "Shilong Wang, Guibin Zhang, Miao Yu, Guancheng Wan, Fanci Meng, Chongye Guo, Kun Wang, Yang Wang", "year": 2025, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2025.acl-long.359/", "pdf": "https://aclanthology.org/2025.acl-long.359.pdf", "sizeKb": 5042.3, "kws": ["multi agent", "safeguard topology", "safeguard", "treatment"], "degree": 1}, {"id": 90, "title": "The Unreasonable Effectiveness of Easy Training Data for Hard Tasks", "authors": "Peter Hase, Mohit Bansal, Peter Clark, Sarah Wiegreffe", "year": 2024, "conf": "ACL", "topic": "Theory & ML Foundations", "url": "https://aclanthology.org/2024.acl-long.378/", "pdf": "https://aclanthology.org/2024.acl-long.378.pdf", "sizeKb": 1405.7, "kws": ["unreasonable", "unreasonable effectiveness", "training data", "tasks"], "degree": 1}, {"id": 91, "title": "Trillion Dollar Words: A New Financial Dataset, Task & Market Analysis", "authors": "Agam Shah, Suvan Paturi, Sudheer Chava", "year": 2023, "conf": "ACL", "topic": "Theory & ML Foundations", "url": "https://aclanthology.org/2023.acl-long.368/", "pdf": "https://aclanthology.org/2023.acl-long.368.pdf", "sizeKb": 394.2, "kws": ["trillion", "task market", "market analysis", "words new"], "degree": 1}, {"id": 92, "title": "Collaboration or Corporate Capture? Quantifying NLP’s Reliance on Industry Artifacts and Contributions", "authors": "Will Aitken, Mohamed Abdalla, Karen Rudie, Catherine Stinson", "year": 2024, "conf": "ACL", "topic": "NLP & Generation", "url": "https://aclanthology.org/2024.acl-long.188/", "pdf": "https://aclanthology.org/2024.acl-long.188.pdf", "sizeKb": 319.3, "kws": ["reliance", "nlp", "nlp reliance", "quantifying nlp"], "degree": 1}, {"id": 93, "title": "Bias in the Mirror : Are LLMs opinions robust to their own adversarial attacks", "authors": "Virgile Rennard, Christos Xypolopoulos, Michalis Vazirgiannis", "year": 2025, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2025.acl-long.106/", "pdf": "https://aclanthology.org/2025.acl-long.106.pdf", "sizeKb": 647.1, "kws": ["opinions", "mirror llms", "opinions robust", "mirror"], "degree": 2}, {"id": 94, "title": "Analyzing Temporal Complex Events with Large Language Models? A Benchmark towards Temporal, Long Context Understanding", "authors": "Zhihan Zhang, Yixin Cao, Chenchen Ye, Yunshan Ma, Lizi Liao, Tat-Seng Chua", "year": 2024, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2024.acl-long.87/", "pdf": "https://aclanthology.org/2024.acl-long.87.pdf", "sizeKb": 1217.4, "kws": ["temporal", "temporal long", "temporal complex", "models benchmark"], "degree": 10}, {"id": 95, "title": "Prompt Refinement with Image Pivot for Text-to-Image Generation", "authors": "Jingtao Zhan, Qingyao Ai, Yiqun Liu, Yingwei Pan, Ting Yao, Jiaxin Mao, Shaoping Ma, Tao Mei", "year": 2024, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2024.acl-long.53/", "pdf": "https://aclanthology.org/2024.acl-long.53.pdf", "sizeKb": 14004.4, "kws": ["image", "text image", "pivot text", "pivot"], "degree": 1}, {"id": 96, "title": "DocLens: Multi-aspect Fine-grained Evaluation for Medical Text Generation", "authors": "Yiqing Xie, Sheng Zhang, Hao Cheng, Pengfei Liu, Zelalem Gero, Cliff Wong, Tristan Naumann, Hoifung Poon, Carolyn Rose", "year": 2024, "conf": "ACL", "topic": "NLP & Generation", "url": "https://aclanthology.org/2024.acl-long.39/", "pdf": "https://aclanthology.org/2024.acl-long.39.pdf", "sizeKb": 4115.8, "kws": ["medical text", "medical", "fine", "fine grained"], "degree": 6}, {"id": 97, "title": "DOC: Improving Long Story Coherence With Detailed Outline Control", "authors": "Kevin Yang, Dan Klein, Nanyun Peng, Yuandong Tian", "year": 2023, "conf": "ACL", "topic": "RL, Agents & Graph", "url": "https://aclanthology.org/2023.acl-long.190/", "pdf": "https://aclanthology.org/2023.acl-long.190.pdf", "sizeKb": 5212.9, "kws": ["story", "story coherence", "outline control", "outline"], "degree": 1}, {"id": 98, "title": "JuStRank: Benchmarking LLM Judges for System Ranking", "authors": "Ariel Gera, Odellia Boni, Yotam Perlitz, Roy Bar-Haim, Lilach Eden, Asaf Yehudai", "year": 2025, "conf": "ACL", "topic": "LLMs & Reasoning", "url": "https://aclanthology.org/2025.acl-long.34/", "pdf": "https://aclanthology.org/2025.acl-long.34.pdf", "sizeKb": 4527.3, "kws": ["ranking", "benchmarking", "llm"], "degree": 6}, {"id": 99, "title": "Program Chairs’ Report on Peer Review at ACL 2023", "authors": "Anna Rogers, Marzena Karpinska, Jordan Boyd-Graber, Naoaki Okazaki", "year": 2023, "conf": "ACL", "topic": "Theory & ML Foundations", "url": "https://aclanthology.org/2023.acl-long.911/", "pdf": "https://aclanthology.org/2023.acl-long.911.pdf", "sizeKb": 1311.3, "kws": ["peer", "review acl", "report", "program"], "degree": 1}], "edges": [{"source": 1, "target": 37, "weight": 0.15, "titleSim": 0.15, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.15)"]}, {"source": 4, "target": 80, "weight": 0.401, "titleSim": 0.401, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.40)"]}, {"source": 5, "target": 12, "weight": 0.27, "titleSim": 0.27, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.27)"]}, {"source": 8, "target": 10, "weight": 0.165, "titleSim": 0.165, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.17)"]}, {"source": 8, "target": 21, "weight": 0.189, "titleSim": 0.189, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.19)"]}, {"source": 8, "target": 23, "weight": 0.146, "titleSim": 0.146, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.15)"]}, {"source": 8, "target": 25, "weight": 0.185, "titleSim": 0.185, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.19)"]}, {"source": 8, "target": 26, "weight": 0.175, "titleSim": 0.175, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.17)"]}, {"source": 8, "target": 36, "weight": 0.179, "titleSim": 0.179, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.18)"]}, {"source": 8, "target": 40, "weight": 0.155, "titleSim": 0.155, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.15)"]}, {"source": 8, "target": 47, "weight": 0.177, "titleSim": 0.177, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.18)"]}, {"source": 8, "target": 50, "weight": 0.221, "titleSim": 0.221, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.22)"]}, {"source": 8, "target": 67, "weight": 0.153, "titleSim": 0.153, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.15)"]}, {"source": 8, "target": 79, "weight": 0.196, "titleSim": 0.196, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.20)"]}, {"source": 8, "target": 83, "weight": 0.157, "titleSim": 0.157, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.16)"]}, {"source": 9, "target": 24, "weight": 0.297, "titleSim": 0.297, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.30)"]}, {"source": 10, "target": 13, "weight": 0.164, "titleSim": 0.164, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.16)"]}, {"source": 10, "target": 19, "weight": 0.149, "titleSim": 0.149, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.15)"]}, {"source": 10, "target": 25, "weight": 0.208, "titleSim": 0.208, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.21)"]}, {"source": 10, "target": 26, "weight": 0.219, "titleSim": 0.219, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.22)"]}, {"source": 10, "target": 40, "weight": 0.185, "titleSim": 0.185, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.18)"]}, {"source": 10, "target": 47, "weight": 0.222, "titleSim": 0.222, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.22)"]}, {"source": 10, "target": 50, "weight": 0.277, "titleSim": 0.277, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.28)"]}, {"source": 10, "target": 65, "weight": 0.166, "titleSim": 0.166, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.17)"]}, {"source": 10, "target": 67, "weight": 0.191, "titleSim": 0.191, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.19)"]}, {"source": 10, "target": 71, "weight": 0.149, "titleSim": 0.149, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.15)"]}, {"source": 10, "target": 72, "weight": 0.164, "titleSim": 0.164, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.16)"]}, {"source": 10, "target": 83, "weight": 0.196, "titleSim": 0.196, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.20)"]}, {"source": 10, "target": 94, "weight": 0.155, "titleSim": 0.155, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.15)"]}, {"source": 11, "target": 45, "weight": 0.166, "titleSim": 0.166, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.17)"]}, {"source": 13, "target": 25, "weight": 0.164, "titleSim": 0.164, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.16)"]}, {"source": 13, "target": 26, "weight": 0.173, "titleSim": 0.173, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.17)"]}, {"source": 13, "target": 47, "weight": 0.175, "titleSim": 0.175, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.18)"]}, {"source": 13, "target": 50, "weight": 0.219, "titleSim": 0.219, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.22)"]}, {"source": 13, "target": 67, "weight": 0.151, "titleSim": 0.151, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.15)"]}, {"source": 13, "target": 83, "weight": 0.155, "titleSim": 0.155, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.16)"]}, {"source": 14, "target": 36, "weight": 0.148, "titleSim": 0.148, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.15)"]}, {"source": 14, "target": 46, "weight": 0.221, "titleSim": 0.221, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.22)"]}, {"source": 14, "target": 61, "weight": 0.199, "titleSim": 0.199, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.20)"]}, {"source": 15, "target": 35, "weight": 0.75, "titleSim": 0.0, "sharedAuthors": 2, "reasons": ["Đồng tác giả (2)"]}, {"source": 16, "target": 18, "weight": 0.273, "titleSim": 0.273, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.27)"]}, {"source": 16, "target": 46, "weight": 0.467, "titleSim": 0.467, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.47)"]}, {"source": 16, "target": 61, "weight": 0.212, "titleSim": 0.212, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.21)"]}, {"source": 16, "target": 96, "weight": 0.184, "titleSim": 0.184, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.18)"]}, {"source": 17, "target": 66, "weight": 0.14, "titleSim": 0.14, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.14)"]}, {"source": 18, "target": 46, "weight": 0.584, "titleSim": 0.584, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.58)"]}, {"source": 18, "target": 61, "weight": 0.265, "titleSim": 0.265, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.26)"]}, {"source": 18, "target": 82, "weight": 0.141, "titleSim": 0.141, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.14)"]}, {"source": 18, "target": 96, "weight": 0.231, "titleSim": 0.231, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.23)"]}, {"source": 19, "target": 25, "weight": 0.162, "titleSim": 0.162, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.16)"]}, {"source": 19, "target": 26, "weight": 0.158, "titleSim": 0.158, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.16)"]}, {"source": 19, "target": 47, "weight": 0.16, "titleSim": 0.16, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.16)"]}, {"source": 19, "target": 50, "weight": 0.2, "titleSim": 0.2, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.20)"]}, {"source": 19, "target": 65, "weight": 0.216, "titleSim": 0.216, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.22)"]}, {"source": 19, "target": 83, "weight": 0.141, "titleSim": 0.141, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.14)"]}, {"source": 20, "target": 74, "weight": 0.176, "titleSim": 0.176, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.18)"]}, {"source": 20, "target": 80, "weight": 0.143, "titleSim": 0.143, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.14)"]}, {"source": 21, "target": 25, "weight": 0.144, "titleSim": 0.144, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.14)"]}, {"source": 21, "target": 50, "weight": 0.172, "titleSim": 0.172, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.17)"]}, {"source": 23, "target": 24, "weight": 0.165, "titleSim": 0.165, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.17)"]}, {"source": 23, "target": 41, "weight": 0.193, "titleSim": 0.193, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.19)"]}, {"source": 23, "target": 44, "weight": 0.75, "titleSim": 0.0, "sharedAuthors": 2, "reasons": ["Đồng tác giả (2)"]}, {"source": 23, "target": 69, "weight": 0.271, "titleSim": 0.271, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.27)"]}, {"source": 23, "target": 85, "weight": 0.221, "titleSim": 0.221, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.22)"]}, {"source": 24, "target": 41, "weight": 0.16, "titleSim": 0.16, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.16)"]}, {"source": 24, "target": 69, "weight": 0.198, "titleSim": 0.198, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.20)"]}, {"source": 24, "target": 85, "weight": 0.161, "titleSim": 0.161, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.16)"]}, {"source": 25, "target": 26, "weight": 0.22, "titleSim": 0.22, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.22)"]}, {"source": 25, "target": 47, "weight": 0.223, "titleSim": 0.223, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.22)"]}, {"source": 25, "target": 50, "weight": 0.278, "titleSim": 0.278, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.28)"]}, {"source": 25, "target": 65, "weight": 0.166, "titleSim": 0.166, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.17)"]}, {"source": 25, "target": 67, "weight": 0.192, "titleSim": 0.192, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.19)"]}, {"source": 25, "target": 71, "weight": 0.149, "titleSim": 0.149, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.15)"]}, {"source": 25, "target": 72, "weight": 0.165, "titleSim": 0.165, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.16)"]}, {"source": 25, "target": 78, "weight": 0.316, "titleSim": 0.316, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.32)"]}, {"source": 25, "target": 83, "weight": 0.197, "titleSim": 0.197, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.20)"]}, {"source": 25, "target": 87, "weight": 0.282, "titleSim": 0.282, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.28)"]}, {"source": 25, "target": 94, "weight": 0.155, "titleSim": 0.155, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.16)"]}, {"source": 26, "target": 47, "weight": 0.235, "titleSim": 0.235, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.23)"]}, {"source": 26, "target": 50, "weight": 0.294, "titleSim": 0.294, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.29)"]}, {"source": 26, "target": 65, "weight": 0.175, "titleSim": 0.175, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.18)"]}, {"source": 26, "target": 67, "weight": 0.203, "titleSim": 0.203, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.20)"]}, {"source": 26, "target": 71, "weight": 0.249, "titleSim": 0.249, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.25)"]}, {"source": 26, "target": 72, "weight": 0.174, "titleSim": 0.174, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.17)"]}, {"source": 26, "target": 83, "weight": 0.208, "titleSim": 0.208, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.21)"]}, {"source": 26, "target": 94, "weight": 0.164, "titleSim": 0.164, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.16)"]}, {"source": 27, "target": 68, "weight": 0.227, "titleSim": 0.227, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.23)"]}, {"source": 27, "target": 81, "weight": 0.172, "titleSim": 0.172, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.17)"]}, {"source": 27, "target": 94, "weight": 0.75, "titleSim": 0.0, "sharedAuthors": 2, "reasons": ["Đồng tác giả (2)"]}, {"source": 28, "target": 70, "weight": 0.268, "titleSim": 0.268, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.27)"]}, {"source": 30, "target": 98, "weight": 0.223, "titleSim": 0.223, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.22)"]}, {"source": 31, "target": 39, "weight": 0.295, "titleSim": 0.295, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.29)"]}, {"source": 31, "target": 74, "weight": 0.235, "titleSim": 0.235, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.24)"]}, {"source": 32, "target": 80, "weight": 0.179, "titleSim": 0.179, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.18)"]}, {"source": 33, "target": 37, "weight": 0.152, "titleSim": 0.152, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.15)"]}, {"source": 33, "target": 50, "weight": 0.183, "titleSim": 0.183, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.18)"]}, {"source": 33, "target": 59, "weight": 0.147, "titleSim": 0.147, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.15)"]}, {"source": 36, "target": 44, "weight": 0.321, "titleSim": 0.321, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.32)"]}, {"source": 36, "target": 50, "weight": 0.163, "titleSim": 0.163, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.16)"]}, {"source": 36, "target": 61, "weight": 0.168, "titleSim": 0.168, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.17)"]}, {"source": 36, "target": 67, "weight": 0.158, "titleSim": 0.158, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.16)"]}, {"source": 36, "target": 79, "weight": 0.289, "titleSim": 0.289, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.29)"]}, {"source": 36, "target": 85, "weight": 0.17, "titleSim": 0.17, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.17)"]}, {"source": 36, "target": 94, "weight": 0.167, "titleSim": 0.167, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.17)"]}, {"source": 37, "target": 51, "weight": 0.223, "titleSim": 0.223, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.22)"]}, {"source": 37, "target": 82, "weight": 0.254, "titleSim": 0.254, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.25)"]}, {"source": 38, "target": 50, "weight": 0.143, "titleSim": 0.143, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.14)"]}, {"source": 39, "target": 68, "weight": 0.158, "titleSim": 0.158, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.16)"]}, {"source": 40, "target": 41, "weight": 0.176, "titleSim": 0.176, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.18)"]}, {"source": 40, "target": 50, "weight": 0.141, "titleSim": 0.141, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.14)"]}, {"source": 40, "target": 90, "weight": 0.326, "titleSim": 0.326, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.33)"]}, {"source": 41, "target": 47, "weight": 0.202, "titleSim": 0.202, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.20)"]}, {"source": 41, "target": 69, "weight": 0.231, "titleSim": 0.231, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.23)"]}, {"source": 41, "target": 85, "weight": 0.188, "titleSim": 0.188, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.19)"]}, {"source": 42, "target": 58, "weight": 0.65, "titleSim": 0.0, "sharedAuthors": 1, "reasons": ["Đồng tác giả (1)"]}, {"source": 42, "target": 79, "weight": 0.65, "titleSim": 0.0, "sharedAuthors": 1, "reasons": ["Đồng tác giả (1)"]}, {"source": 44, "target": 96, "weight": 0.175, "titleSim": 0.175, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.18)"]}, {"source": 46, "target": 61, "weight": 0.453, "titleSim": 0.453, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.45)"]}, {"source": 46, "target": 70, "weight": 0.16, "titleSim": 0.16, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.16)"]}, {"source": 46, "target": 85, "weight": 0.192, "titleSim": 0.192, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.19)"]}, {"source": 46, "target": 95, "weight": 0.19, "titleSim": 0.19, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.19)"]}, {"source": 46, "target": 96, "weight": 0.394, "titleSim": 0.394, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.39)"]}, {"source": 47, "target": 50, "weight": 0.297, "titleSim": 0.297, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.30)"]}, {"source": 47, "target": 65, "weight": 0.178, "titleSim": 0.178, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.18)"]}, {"source": 47, "target": 66, "weight": 0.141, "titleSim": 0.141, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.14)"]}, {"source": 47, "target": 67, "weight": 0.205, "titleSim": 0.205, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.21)"]}, {"source": 47, "target": 71, "weight": 0.16, "titleSim": 0.16, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.16)"]}, {"source": 47, "target": 72, "weight": 0.176, "titleSim": 0.176, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.18)"]}, {"source": 47, "target": 83, "weight": 0.21, "titleSim": 0.21, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.21)"]}, {"source": 47, "target": 87, "weight": 0.194, "titleSim": 0.194, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.19)"]}, {"source": 47, "target": 94, "weight": 0.166, "titleSim": 0.166, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.17)"]}, {"source": 50, "target": 59, "weight": 0.151, "titleSim": 0.151, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.15)"]}, {"source": 50, "target": 65, "weight": 0.222, "titleSim": 0.222, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.22)"]}, {"source": 50, "target": 66, "weight": 0.177, "titleSim": 0.177, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.18)"]}, {"source": 50, "target": 67, "weight": 0.256, "titleSim": 0.256, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.26)"]}, {"source": 50, "target": 71, "weight": 0.2, "titleSim": 0.2, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.20)"]}, {"source": 50, "target": 72, "weight": 0.22, "titleSim": 0.22, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.22)"]}, {"source": 50, "target": 83, "weight": 0.395, "titleSim": 0.395, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.40)"]}, {"source": 50, "target": 94, "weight": 0.207, "titleSim": 0.207, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.21)"]}, {"source": 51, "target": 57, "weight": 0.232, "titleSim": 0.232, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.23)"]}, {"source": 51, "target": 82, "weight": 0.196, "titleSim": 0.196, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.20)"]}, {"source": 52, "target": 57, "weight": 0.267, "titleSim": 0.267, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.27)"]}, {"source": 52, "target": 96, "weight": 0.398, "titleSim": 0.398, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.40)"]}, {"source": 56, "target": 98, "weight": 0.154, "titleSim": 0.154, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.15)"]}, {"source": 57, "target": 74, "weight": 0.22, "titleSim": 0.22, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.22)"]}, {"source": 57, "target": 81, "weight": 0.234, "titleSim": 0.234, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.23)"]}, {"source": 57, "target": 82, "weight": 0.218, "titleSim": 0.218, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.22)"]}, {"source": 57, "target": 93, "weight": 0.278, "titleSim": 0.278, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.28)"]}, {"source": 58, "target": 79, "weight": 0.85, "titleSim": 0.0, "sharedAuthors": 3, "reasons": ["Đồng tác giả (3)"]}, {"source": 59, "target": 85, "weight": 0.184, "titleSim": 0.184, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.18)"]}, {"source": 61, "target": 67, "weight": 0.144, "titleSim": 0.144, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.14)"]}, {"source": 61, "target": 96, "weight": 0.466, "titleSim": 0.466, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.47)"]}, {"source": 61, "target": 98, "weight": 0.195, "titleSim": 0.195, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.19)"]}, {"source": 62, "target": 67, "weight": 0.85, "titleSim": 0.0, "sharedAuthors": 3, "reasons": ["Đồng tác giả (3)"]}, {"source": 63, "target": 77, "weight": 0.65, "titleSim": 0.0, "sharedAuthors": 1, "reasons": ["Đồng tác giả (1)"]}, {"source": 65, "target": 67, "weight": 0.153, "titleSim": 0.153, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.15)"]}, {"source": 65, "target": 83, "weight": 0.157, "titleSim": 0.157, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.16)"]}, {"source": 67, "target": 72, "weight": 0.152, "titleSim": 0.152, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.15)"]}, {"source": 67, "target": 83, "weight": 0.182, "titleSim": 0.182, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.18)"]}, {"source": 67, "target": 85, "weight": 0.168, "titleSim": 0.168, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.17)"]}, {"source": 67, "target": 94, "weight": 0.143, "titleSim": 0.143, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.14)"]}, {"source": 67, "target": 98, "weight": 0.174, "titleSim": 0.174, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.17)"]}, {"source": 69, "target": 85, "weight": 0.264, "titleSim": 0.264, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.26)"]}, {"source": 70, "target": 93, "weight": 0.367, "titleSim": 0.367, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.37)"]}, {"source": 71, "target": 83, "weight": 0.141, "titleSim": 0.141, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.14)"]}, {"source": 72, "target": 83, "weight": 0.156, "titleSim": 0.156, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.16)"]}, {"source": 78, "target": 82, "weight": 0.196, "titleSim": 0.196, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.20)"]}, {"source": 78, "target": 87, "weight": 0.382, "titleSim": 0.382, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.38)"]}, {"source": 78, "target": 94, "weight": 0.215, "titleSim": 0.215, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.21)"]}, {"source": 83, "target": 94, "weight": 0.147, "titleSim": 0.147, "sharedAuthors": 0, "reasons": ["Tương đồng TF-IDF (0.15)"]}, {"source": 0, "target": 83, "weight": 0.235, "titleSim": 0.135, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (Multimodal & Vision)"]}, {"source": 2, "target": 9, "weight": 0.197, "titleSim": 0.097, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (Safety & Robustness)"]}, {"source": 3, "target": 8, "weight": 0.239, "titleSim": 0.139, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (Safety & Robustness)"]}, {"source": 6, "target": 63, "weight": 0.239, "titleSim": 0.139, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (RL, Agents & Graph)"]}, {"source": 7, "target": 63, "weight": 0.168, "titleSim": 0.068, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (Multimodal & Vision)"]}, {"source": 22, "target": 23, "weight": 0.21, "titleSim": 0.11, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (Safety & Robustness)"]}, {"source": 29, "target": 33, "weight": 0.239, "titleSim": 0.139, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (Theory & ML Foundations)"]}, {"source": 34, "target": 59, "weight": 0.213, "titleSim": 0.113, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (Theory & ML Foundations)"]}, {"source": 43, "target": 71, "weight": 0.208, "titleSim": 0.108, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (Theory & ML Foundations)"]}, {"source": 30, "target": 48, "weight": 0.194, "titleSim": 0.094, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (NLP & Generation)"]}, {"source": 11, "target": 49, "weight": 0.15, "titleSim": 0.0, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (Theory & ML Foundations)"]}, {"source": 11, "target": 53, "weight": 0.15, "titleSim": 0.0, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (Theory & ML Foundations)"]}, {"source": 54, "target": 98, "weight": 0.239, "titleSim": 0.139, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (LLMs & Reasoning)"]}, {"source": 11, "target": 55, "weight": 0.15, "titleSim": 0.0, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (Theory & ML Foundations)"]}, {"source": 60, "target": 88, "weight": 0.212, "titleSim": 0.112, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (RL, Agents & Graph)"]}, {"source": 11, "target": 64, "weight": 0.15, "titleSim": 0.0, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (Theory & ML Foundations)"]}, {"source": 39, "target": 73, "weight": 0.218, "titleSim": 0.118, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (Multimodal & Vision)"]}, {"source": 39, "target": 75, "weight": 0.184, "titleSim": 0.084, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (Theory & ML Foundations)"]}, {"source": 39, "target": 76, "weight": 0.226, "titleSim": 0.126, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (Theory & ML Foundations)"]}, {"source": 84, "target": 91, "weight": 0.182, "titleSim": 0.082, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (Theory & ML Foundations)"]}, {"source": 86, "target": 88, "weight": 0.227, "titleSim": 0.127, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (Multimodal & Vision)"]}, {"source": 89, "target": 98, "weight": 0.222, "titleSim": 0.122, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (LLMs & Reasoning)"]}, {"source": 1, "target": 92, "weight": 0.15, "titleSim": 0.0, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (NLP & Generation)"]}, {"source": 61, "target": 97, "weight": 0.215, "titleSim": 0.115, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (RL, Agents & Graph)"]}, {"source": 11, "target": 99, "weight": 0.15, "titleSim": 0.0, "sharedAuthors": 0, "reasons": ["Cùng chủ đề (Theory & ML Foundations)"]}]};
+
+const TOPIC_COLORS = {
+  'LLMs & Reasoning': '#38bdf8',
+  'Theory & ML Foundations': '#a78bfa',
+  'NLP & Generation': '#34d399',
+  'RL, Agents & Graph': '#fbbf24',
+  'Multimodal & Vision': '#f472b6',
+  'Safety & Robustness': '#fb7185'
+};
+
+let nodes = RAW_DATA.nodes.map(d => ({ ...d }));
+let links = RAW_DATA.edges.map(d => ({ ...d }));
+let selectedNodeId = null;
+let currentLayout = 'force';
+
+const svg = d3.select('#graphSvg');
+const container = svg.append('g');
+const tooltip = d3.select('#tooltip');
+
+// Zoom & Pan
+const zoom = d3.zoom()
+  .scaleExtent([0.25, 4])
+  .on('zoom', (event) => {
+    container.attr('transform', event.transform);
+  });
+svg.call(zoom);
+
+let width = window.innerWidth;
+let height = window.innerHeight - 105;
+
+// Build Legend
+const topicCounts = {};
+nodes.forEach(n => { topicCounts[n.topic] = (topicCounts[n.topic] || 0) + 1; });
+
+const topicFilter = document.getElementById('topicFilter');
+const legendBox = document.getElementById('legendBox');
+
+Object.keys(TOPIC_COLORS).forEach(topic => {
+  const count = topicCounts[topic] || 0;
+  const opt = document.createElement('option');
+  opt.value = topic;
+  opt.textContent = `${topic} (${count})`;
+  topicFilter.appendChild(opt);
+
+  const item = document.createElement('div');
+  item.className = 'legend-item';
+  item.innerHTML = `<span class="legend-dot" style="background:${TOPIC_COLORS[topic]}"></span>
+                    <span>${topic}</span>
+                    <span class="legend-count">${count}</span>`;
+  item.onclick = () => {
+    topicFilter.value = topicFilter.value === topic ? 'ALL' : topic;
+    applyFilters();
+  };
+  legendBox.appendChild(item);
+});
+
+// Degree scale for node radius
+const radiusScale = d3.scaleSqrt()
+  .domain([1, d3.max(nodes, d => d.degree) || 10])
+  .range([6.5, 19]);
+
+// Link & Node layers
+const linkGroup = container.append('g').attr('class', 'links');
+const nodeGroup = container.append('g').attr('class', 'nodes');
+
+let linkElements = linkGroup.selectAll('line')
+  .data(links)
+  .join('line')
+  .attr('class', 'link')
+  .attr('stroke', '#64748b')
+  .attr('stroke-opacity', 0.42)
+  .attr('stroke-width', d => Math.max(1, d.weight * 3.8))
+  .on('mouseover', (event, d) => {
+    tooltip.style('opacity', 1)
+      .html(`<b>Trọng số:</b> ${d.weight}<br><b>Cơ sở:</b> ${d.reasons.join(', ')}`);
+  })
+  .on('mousemove', (event) => {
+    tooltip.style('left', (event.pageX + 12) + 'px')
+           .style('top', (event.pageY - 60) + 'px');
+  })
+  .on('mouseout', () => tooltip.style('opacity', 0));
+
+let nodeElements = nodeGroup.selectAll('g')
+  .data(nodes, d => d.id)
+  .join('g')
+  .attr('class', 'node')
+  .call(d3.drag()
+    .on('start', dragStarted)
+    .on('drag', dragged)
+    .on('end', dragEnded))
+  .on('click', (event, d) => {
+    event.stopPropagation();
+    selectNode(d, true);
+  })
+  .on('mouseover', (event, d) => {
+    tooltip.style('opacity', 1)
+      .html(`<b>${d.title}</b><br><span style="color:#94a3b8">${d.conf} ${d.year} • ${d.topic} • ${d.degree} liên kết</span>`);
+  })
+  .on('mousemove', (event) => {
+    tooltip.style('left', (event.pageX + 14) + 'px')
+           .style('top', (event.pageY - 70) + 'px');
+  })
+  .on('mouseout', () => tooltip.style('opacity', 0));
+
+nodeElements.append('circle')
+  .attr('r', d => radiusScale(d.degree))
+  .attr('fill', d => TOPIC_COLORS[d.topic] || '#38bdf8')
+  .attr('stroke', '#0b0f19')
+  .attr('stroke-width', 1.8);
+
+nodeElements.append('text')
+  .attr('dy', d => radiusScale(d.degree) + 11)
+  .attr('text-anchor', 'middle')
+  .text(d => d.title.length > 26 ? d.title.slice(0, 26) + '…' : d.title)
+  .style('opacity', d => d.degree >= 6 ? 0.85 : 0);
+
+// Simulation
+const simulation = d3.forceSimulation(nodes)
+  .force('link', d3.forceLink(links).id(d => d.id).distance(d => 115 - d.weight * 45).strength(d => Math.min(0.85, d.weight * 0.7)))
+  .force('charge', d3.forceManyBody().strength(-210))
+  .force('center', d3.forceCenter(width / 2, height / 2))
+  .force('collision', d3.forceCollide().radius(d => radiusScale(d.degree) + 8))
+  .on('tick', ticked);
+
+function ticked() {
+  linkElements
+    .attr('x1', d => d.source.x)
+    .attr('y1', d => d.source.y)
+    .attr('x2', d => d.target.x)
+    .attr('y2', d => d.target.y);
+  nodeElements
+    .attr('transform', d => `translate(${d.x},${d.y})`);
+}
+
+function dragStarted(event, d) {
+  if (!event.active) simulation.alphaTarget(0.3).restart();
+  d.fx = d.x; d.fy = d.y;
+}
+function dragged(event, d) { d.fx = event.x; d.fy = event.y; }
+function dragEnded(event, d) {
+  if (!event.active) simulation.alphaTarget(0);
+  d.fx = null; d.fy = null;
+}
+
+// Layouts
+function setLayout(mode) {
+  currentLayout = mode;
+  document.querySelectorAll('#layoutForce, #layoutCluster, #layoutRadial').forEach(b => b.classList.remove('active'));
+  if (mode === 'force') {
+    document.getElementById('layoutForce').classList.add('active');
+    simulation
+      .force('x', null)
+      .force('y', null)
+      .force('center', d3.forceCenter(width / 2, height / 2))
+      .force('charge', d3.forceManyBody().strength(-210))
+      .alpha(0.9).restart();
+  } else if (mode === 'cluster') {
+    document.getElementById('layoutCluster').classList.add('active');
+    const topics = Object.keys(TOPIC_COLORS);
+    const cols = 3;
+    const centers = {};
+    topics.forEach((t, i) => {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      centers[t] = {
+        x: width * (0.22 + col * 0.28),
+        y: height * (0.30 + row * 0.42)
+      };
+    });
+    simulation
+      .force('center', null)
+      .force('charge', d3.forceManyBody().strength(-95))
+      .force('x', d3.forceX(d => centers[d.topic].x).strength(0.32))
+      .force('y', d3.forceY(d => centers[d.topic].y).strength(0.32))
+      .alpha(0.95).restart();
+  } else if (mode === 'radial') {
+    document.getElementById('layoutRadial').classList.add('active');
+    const yearRadii = { 2025: 130, 2024: 245, 2023: 350 };
+    simulation
+      .force('center', null)
+      .force('charge', d3.forceManyBody().strength(-70))
+      .force('x', d3.forceX(d => width / 2 + Math.cos(d.id * 0.62) * (yearRadii[d.year] || 220)).strength(0.35))
+      .force('y', d3.forceY(d => height / 2 + Math.sin(d.id * 0.62) * (yearRadii[d.year] || 220)).strength(0.35))
+      .alpha(0.95).restart();
+  }
+}
+
+document.getElementById('layoutForce').onclick = () => setLayout('force');
+document.getElementById('layoutCluster').onclick = () => setLayout('cluster');
+document.getElementById('layoutRadial').onclick = () => setLayout('radial');
+
+// Select Node & Open Drawer
+function selectNode(d, focusCamera = false) {
+  selectedNodeId = d.id;
+  const neighborIds = new Set([d.id]);
+  const related = [];
+
+  links.forEach(l => {
+    const s = l.source.id !== undefined ? l.source.id : l.source;
+    const t = l.target.id !== undefined ? l.target.id : l.target;
+    if (s === d.id) {
+      neighborIds.add(t);
+      related.push({ node: nodes.find(n => n.id === t), link: l });
+    } else if (t === d.id) {
+      neighborIds.add(s);
+      related.push({ node: nodes.find(n => n.id === s), link: l });
+    }
+  });
+  related.sort((a, b) => b.link.weight - a.link.weight);
+
+  // Highlight nodes & links
+  nodeElements.select('circle')
+    .style('opacity', n => neighborIds.has(n.id) ? 1 : 0.14)
+    .attr('stroke', n => n.id === d.id ? '#ffffff' : '#0b0f19')
+    .attr('stroke-width', n => n.id === d.id ? 3.5 : 1.5);
+
+  nodeElements.select('text')
+    .style('opacity', n => neighborIds.has(n.id) ? 0.95 : 0);
+
+  linkElements
+    .style('stroke', l => {
+      const s = l.source.id !== undefined ? l.source.id : l.source;
+      const t = l.target.id !== undefined ? l.target.id : l.target;
+      return (s === d.id || t === d.id) ? '#38bdf8' : '#475569';
+    })
+    .style('stroke-opacity', l => {
+      const s = l.source.id !== undefined ? l.source.id : l.source;
+      const t = l.target.id !== undefined ? l.target.id : l.target;
+      return (s === d.id || t === d.id) ? 0.95 : 0.06;
+    });
+
+  if (focusCamera) {
+    const scale = 1.65;
+    const tx = width / 2 - d.x * scale - 100;
+    const ty = height / 2 - d.y * scale;
+    svg.transition().duration(750).call(
+      zoom.transform,
+      d3.zoomIdentity.translate(tx, ty).scale(scale)
+    );
+  }
+
+  // Populate Drawer
+  const badge = document.getElementById('drawerBadge');
+  badge.textContent = d.topic;
+  badge.style.background = `${TOPIC_COLORS[d.topic]}28`;
+  badge.style.color = TOPIC_COLORS[d.topic];
+  badge.style.border = `1px solid ${TOPIC_COLORS[d.topic]}`;
+
+  const authorsArr = d.authors ? d.authors.split(',').map(a => a.trim()).filter(Boolean) : [];
+  const authorHtml = authorsArr.map(a => `<span class="chip" onclick="quickSearch('${a.replace(/'/g, "\'")}')">${a}</span>`).join('');
+  const kwHtml = (d.kws || []).map(k => `<span class="chip" onclick="quickSearch('${k.replace(/'/g, "\'")}')">#${k}</span>`).join('');
+
+  const relatedHtml = related.slice(0, 12).map(item => `
+    <div class="related-card" onclick="selectById(${item.node.id})">
+      <div class="related-title">${item.node.title}</div>
+      <div class="related-reason">${item.link.reasons.join(' • ')} (w=${item.link.weight})</div>
+    </div>
+  `).join('') || '<div style="font-size:12px;color:#94a3b8">Chưa có liên kết trong ngưỡng hiện tại.</div>';
+
+  document.getElementById('drawerContent').innerHTML = `
+    <div class="paper-title">${d.title}</div>
+    <div style="font-size:12px;color:#94a3b8">Hội nghị: <b style="color:#e2e8f0">${d.conf} ${d.year}</b> • PDF: <b style="color:#e2e8f0">${d.sizeKb.toFixed(1)} KB</b> • Liên kết: <b style="color:#e2e8f0">${d.degree}</b></div>
+    <div class="link-btns">
+      <a class="link-btn btn-acl" href="${d.url}" target="_blank" rel="noopener">↗ ACL Anthology</a>
+      <a class="link-btn btn-pdf" href="${d.pdf}" target="_blank" rel="noopener">⬇ Tải PDF gốc</a>
+    </div>
+    <div>
+      <div class="section-label">Tác giả (${authorsArr.length}) — Click để lọc</div>
+      <div class="author-chips">${authorHtml || '<span style="font-size:12px;color:#64748b">Không có thông tin</span>'}</div>
+    </div>
+    <div>
+      <div class="section-label">Từ khóa nổi bật (TF-IDF)</div>
+      <div class="kw-chips">${kwHtml}</div>
+    </div>
+    <div>
+      <div class="section-label">Bài báo liên quan (${related.length})</div>
+      ${relatedHtml}
+    </div>
+  `;
+  document.getElementById('drawer').classList.add('open');
+}
+
+window.selectById = (id) => {
+  const n = nodes.find(x => x.id === id);
+  if (n) selectNode(n, true);
+};
+
+window.quickSearch = (term) => {
+  document.getElementById('searchInput').value = term;
+  applyFilters();
+};
+
+function clearSelection() {
+  selectedNodeId = null;
+  document.getElementById('drawer').classList.remove('open');
+  applyFilters();
+}
+
+document.getElementById('closeDrawer').onclick = clearSelection;
+svg.on('click', () => {
+  if (selectedNodeId !== null) clearSelection();
+});
+
+// Filtering & Search
+function applyFilters() {
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  const topic = document.getElementById('topicFilter').value;
+  const year = document.getElementById('yearFilter').value;
+  const minWeight = parseFloat(document.getElementById('weightSlider').value);
+  document.getElementById('weightVal').textContent = minWeight.toFixed(2);
+
+  const visibleIds = new Set();
+  const matchedList = [];
+
+  nodes.forEach(n => {
+    const matchTopic = topic === 'ALL' || n.topic === topic;
+    const matchYear = year === 'ALL' || String(n.year) === year;
+    const hay = `${n.title} ${n.authors} ${(n.kws || []).join(' ')} ${n.topic}`.toLowerCase();
+    const matchQ = !q || hay.includes(q);
+    if (matchTopic && matchYear && matchQ) {
+      visibleIds.add(n.id);
+      if (q) matchedList.push(n);
+    }
+  });
+
+  nodeElements.select('circle')
+    .style('opacity', n => visibleIds.has(n.id) ? 1 : 0.1)
+    .attr('stroke', n => n.id === selectedNodeId ? '#fff' : '#0b0f19')
+    .attr('stroke-width', n => n.id === selectedNodeId ? 3.5 : 1.6);
+
+  nodeElements.select('text')
+    .style('opacity', n => visibleIds.has(n.id) && (q || n.degree >= 6) ? 0.9 : 0);
+
+  let visibleEdges = 0;
+  linkElements
+    .style('stroke', '#64748b')
+    .style('stroke-opacity', l => {
+      const s = l.source.id !== undefined ? l.source.id : l.source;
+      const t = l.target.id !== undefined ? l.target.id : l.target;
+      const ok = l.weight >= minWeight && visibleIds.has(s) && visibleIds.has(t);
+      if (ok) visibleEdges++;
+      return ok ? 0.48 : 0.03;
+    });
+
+  document.getElementById('statNodes').textContent = visibleIds.size;
+  document.getElementById('statEdges').textContent = visibleEdges;
+  const avgDeg = visibleIds.size ? ((visibleEdges * 2) / visibleIds.size).toFixed(2) : '0.00';
+  document.getElementById('statDeg').textContent = avgDeg;
+
+  const resBox = document.getElementById('searchResults');
+  if (q && matchedList.length > 0) {
+    resBox.style.display = 'block';
+    resBox.innerHTML = matchedList.slice(0, 15).map(n => `
+      <div class="res-item" onclick="selectById(${n.id}); document.getElementById('searchResults').style.display='none';">
+        <div class="res-title">${n.title}</div>
+        <div class="res-meta">${n.conf} ${n.year} • ${n.topic}</div>
+      </div>
+    `).join('');
+  } else {
+    resBox.style.display = 'none';
+  }
+}
+
+document.getElementById('searchInput').addEventListener('input', applyFilters);
+document.getElementById('topicFilter').addEventListener('change', applyFilters);
+document.getElementById('yearFilter').addEventListener('change', applyFilters);
+document.getElementById('weightSlider').addEventListener('input', applyFilters);
+
+document.getElementById('resetBtn').onclick = () => {
+  document.getElementById('searchInput').value = '';
+  document.getElementById('topicFilter').value = 'ALL';
+  document.getElementById('yearFilter').value = 'ALL';
+  document.getElementById('weightSlider').value = 0.1;
+  document.getElementById('searchResults').style.display = 'none';
+  clearSelection();
+  setLayout('force');
+  svg.transition().duration(650).call(zoom.transform, d3.zoomIdentity);
+};
+
+window.addEventListener('resize', () => {
+  width = window.innerWidth;
+  height = window.innerHeight - 105;
+  setLayout(currentLayout);
+});
+</script>
+</body>
+</html>
